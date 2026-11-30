@@ -4,7 +4,6 @@ import (
 	"sync"
 
 	"github.com/bluenviron/gortsplib/v4/pkg/base"
-	"github.com/bluenviron/gortsplib/v4/pkg/liberrors"
 )
 
 type clientReader struct {
@@ -66,8 +65,12 @@ func (r *clientReader) runInner() error {
 			r.mutex.Lock()
 
 			if !r.allowInterleavedFrames {
+				// Not playing or recording (e.g. right after PAUSE): drop the frame.
+				// Some servers (MDX/Uniview-OEM "Customer RTSP Server/1.0.0") send one
+				// more frame after answering PAUSE with 200 OK; it was already in flight,
+				// and failing here would tear down a session that resumes fine.
 				r.mutex.Unlock()
-				return liberrors.ErrClientUnexpectedFrame{}
+				continue
 			}
 
 			if cb, ok := r.c.tcpCallbackByChannel[what.Channel]; ok {
